@@ -4,12 +4,15 @@ import CodeEditor from "../components/CodeEditor";
 import Sidebar from "../components/Sidebar";
 import EditorToolbar from "../components/EditorToolbar";
 import ResetConfirmModal from "../components/ResetConfirmModal";
+import InputOutputPanel from "../components/InputOutputPanel";
 import { useEditorState } from "../hooks/useEditorState";
 import { useSidebarResize } from "../hooks/useSidebarResize";
+import { useOutputPanelResize } from "../hooks/useOutputPanelResize";
 import { useClients } from "../hooks/useClients";
 import { useRoomActions } from "../hooks/useRoomActions";
 import { useResetConfirmation } from "../hooks/useResetConfirmation";
 import { getAvatarColor, getInitials } from "../utils/avatarUtils";
+import { executeCode } from "../services/executionService";
 import { useEffect, useRef, useState } from "react";
 import initSocket from "../socket";
 import ACTIONS from "../utils/socketAction";
@@ -19,6 +22,10 @@ const Editor = () => {
   const [socket, setSocket] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [output, setOutput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
   const { roomId } = useParams();
@@ -32,6 +39,11 @@ const Editor = () => {
   }, [username, navigate]);
   const { clients } = useClients(username, socket);
   const { sidebarWidth, isDragging, startDrag } = useSidebarResize();
+  const {
+    panelHeight,
+    isDragging: isPanelDragging,
+    startDrag: startPanelDrag,
+  } = useOutputPanelResize();
   const { handleCopyRoomId, handleLeaveRoom } = useRoomActions(roomId);
   const {
     code,
@@ -104,6 +116,36 @@ const Editor = () => {
   }, []);
   const { showResetConfirm, requestReset, confirmReset, cancelReset } =
     useResetConfirmation(resetCode, socket, roomId);
+
+  const handleRun = async () => {
+    if (!code.trim()) {
+      toast.error("Please write some code");
+      return;
+    }
+
+    setIsLoading(true);
+    setOutput("");
+    setError("");
+
+    try {
+      const result = await executeCode(language, code, input);
+
+      if (result.success) {
+        setOutput(result.output || "(No output)");
+        if (result.error) {
+          setError(result.error);
+        }
+      } else {
+        setError(result.error || "Failed to execute code");
+        setOutput("");
+      }
+    } catch (err) {
+      setError(err.message || "An error occurred");
+      setOutput("");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="flex h-screen bg-slate-900 text-slate-100 select-none">
@@ -191,6 +233,7 @@ const Editor = () => {
 
         <EditorToolbar
           onRequestReset={requestReset}
+          onRun={handleRun}
           fontSize={fontSize}
           onFontSizeChange={setFontSize}
           theme={theme}
@@ -200,7 +243,10 @@ const Editor = () => {
           isSettingsOpen={isSettingsOpen}
           setIsSettingsOpen={setIsSettingsOpen}
         />
-        <div className="flex-1">
+        <div
+          className="flex-1 flex flex-col overflow-hidden"
+          style={{ height: `calc(100vh - ${panelHeight}vh)` }}
+        >
           <CodeEditor
             value={code}
             onCodeChange={(newCode) => {
@@ -221,6 +267,17 @@ const Editor = () => {
             language={language}
           />
         </div>
+
+        <InputOutputPanel
+          panelHeight={panelHeight}
+          isDragging={isPanelDragging}
+          onStartDrag={startPanelDrag}
+          input={input}
+          onInputChange={setInput}
+          output={output}
+          error={error}
+          isLoading={isLoading}
+        />
       </main>
 
       <ResetConfirmModal

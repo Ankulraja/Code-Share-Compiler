@@ -1,9 +1,12 @@
 const express = require("express");
+const cors = require("cors");
 const app = express();
 const path = require("path");
+const fs = require("fs");
 const { Server } = require("socket.io");
 const http = require("http");
 const ACTIONS = require("./socketAction");
+const { executeCode } = require("./executionService");
 const server = http.createServer(app);
 
 const io = new Server(server, {
@@ -23,16 +26,60 @@ const io = new Server(server, {
   pingInterval: 25000,
 });
 
+// Only serve static files if build directory exists (production)
 const buildPath = path.join(__dirname, "../build");
-app.use(express.static(buildPath));
+if (fs.existsSync(buildPath)) {
+  app.use(express.static(buildPath));
+}
 app.use(express.static(path.join(__dirname, "../public")));
+app.use(express.json());
+
+// CORS middleware for API routes
+const corsOptions = {
+  origin: [
+    "http://localhost:3000",
+    "http://localhost:4000",
+    "https://code-share-neon-chi.vercel.app",
+    "https://code-share-production-cb5a.up.railway.app",
+  ],
+  methods: ["GET", "POST", "OPTIONS"],
+  credentials: true,
+};
+app.use(cors(corsOptions));
+
 app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-app.use((req, res) => {
-  res.sendFile(path.join(buildPath, "index.html"));
+// Code Execution Endpoint
+app.post("/api/execute", async (req, res) => {
+  try {
+    const { language, code, stdin } = req.body;
+
+    if (!language || !code) {
+      return res.status(400).json({
+        success: false,
+        error: "Language and code are required",
+      });
+    }
+
+    const result = await executeCode(language, code, stdin || "");
+    res.json(result);
+  } catch (error) {
+    console.error("API Error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+    });
+  }
 });
+
+// Fallback route - only serve index.html if build exists (production)
+if (fs.existsSync(buildPath)) {
+  app.use((req, res) => {
+    res.sendFile(path.join(buildPath, "index.html"));
+  });
+}
 
 const userSocketMap = {};
 const roomUsers = {};
