@@ -26,7 +26,7 @@ const io = new Server(server, {
   pingInterval: 25000,
 });
 
-// Only serve static files if build directory exists (production)
+
 const buildPath = path.join(__dirname, "../build");
 if (fs.existsSync(buildPath)) {
   app.use(express.static(buildPath));
@@ -34,7 +34,7 @@ if (fs.existsSync(buildPath)) {
 app.use(express.static(path.join(__dirname, "../public")));
 app.use(express.json());
 
-// CORS middleware for API routes
+
 const corsOptions = {
   origin: [
     "http://localhost:3000",
@@ -51,7 +51,7 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// Code Execution Endpoint
+
 app.post("/api/execute", async (req, res) => {
   try {
     const { language, code, stdin } = req.body;
@@ -74,7 +74,7 @@ app.post("/api/execute", async (req, res) => {
   }
 });
 
-// Fallback route - only serve index.html if build exists (production)
+
 if (fs.existsSync(buildPath)) {
   app.use((req, res) => {
     res.sendFile(path.join(buildPath, "index.html"));
